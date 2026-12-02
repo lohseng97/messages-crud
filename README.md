@@ -4,6 +4,8 @@ Next.js 16 + Prisma + SQLite (Postgres-ready). Login, projects with a kanban tas
 
 ## Demo
 
+![TaskBoard demo: drag a task, send and unsend a message, group chat, and the read-only viewer](docs/demo/demo.gif)
+
 ![Kanban board](docs/demo/03-board.jpg)
 
 | | |
