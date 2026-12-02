@@ -26,14 +26,27 @@ export function trustProxy(env: Env): boolean {
   return env.TRUST_PROXY?.trim().toLowerCase() === "true";
 }
 
+// Number of trusted proxies in front of the app (default 1).
+export function trustProxyHops(env: Env): number {
+  return positiveInt(env.TRUST_PROXY_HOPS, 1);
+}
+
 // Returns the client IP, or undefined when it cannot be trusted or is absent.
+// Proxies append the address they received on the RIGHT of X-Forwarded-For, so the client
+// IP is the entry `hops` positions from the right. Entries further left are client-controlled.
+// If X-Forwarded-For is present but too short for `hops`, return undefined rather than guess.
 export function resolveClientIp(
   read: (name: string) => string | null | undefined,
   trust: boolean,
+  hops = 1,
 ): string | undefined {
   if (!trust) return undefined;
-  const forwarded = read("x-forwarded-for")?.split(",")[0]?.trim();
-  if (forwarded) return forwarded;
+  const forwarded = read("x-forwarded-for");
+  if (forwarded !== undefined && forwarded !== null && forwarded.trim() !== "") {
+    const entries = forwarded.split(",").map((entry) => entry.trim());
+    if (entries.length < hops) return undefined;
+    return entries[entries.length - hops] || undefined;
+  }
   return read("x-real-ip")?.trim() || undefined;
 }
 

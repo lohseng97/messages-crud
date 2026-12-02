@@ -14,6 +14,7 @@ import {
   resolveClientIp,
   signupLimits,
   trustProxy,
+  trustProxyHops,
 } from "@/lib/signup-guard";
 
 export type AuthState = { error?: string; fieldErrors?: Record<string, string[]> } | undefined;
@@ -23,7 +24,7 @@ export async function signup(_: AuthState, formData: FormData): Promise<AuthStat
   const limits = signupLimits(env); // in-memory, per process; see lib/ratelimit.ts
   const h = await headers();
   // Without TRUST_PROXY, forwarding headers are ignored and no per-IP limit applies.
-  const ip = resolveClientIp((name) => h.get(name), trustProxy(env));
+  const ip = resolveClientIp((name) => h.get(name), trustProxy(env), trustProxyHops(env));
   if (ip && !rateLimit(`signup:ip:${ip}`, limits.perIp, limits.windowMs))
     return { error: "Too many sign-up attempts. Try again later." };
 
