@@ -5,9 +5,9 @@ export const COLUMNS = [
 ] as const;
 
 export const PRIORITY_STYLE: Record<string, string> = {
-  high: "bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300",
-  medium: "bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300",
-  low: "bg-neutral-200 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300",
+  high: "bg-error-container text-on-error-container",
+  medium: "bg-tertiary-container text-on-tertiary-container",
+  low: "bg-surface-container-highest text-on-surface-variant",
 };
 
 export type TaskCardDTO = {

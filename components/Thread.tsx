@@ -78,9 +78,9 @@ export default function Thread({ conversationId, meId, title, subtitle, showName
 
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-[var(--background)]">
-      <header className="border-b border-black/10 bg-[#f6f6f8]/80 py-2 text-center backdrop-blur dark:border-white/10 dark:bg-[#1c1c1e]/80">
+      <header className="border-b border-outline-variant bg-surface-container/80 py-2 text-center backdrop-blur">
         <div className="font-semibold">{title}</div>
-        {subtitle && <div className="text-xs text-neutral-500">{subtitle}</div>}
+        {subtitle && <div className="text-xs text-on-surface-variant">{subtitle}</div>}
       </header>
 
       <div
@@ -91,7 +91,7 @@ export default function Thread({ conversationId, meId, title, subtitle, showName
         }}
         className="flex-1 overflow-y-auto px-4 py-3"
       >
-        {messages.length === 0 && <p className="mt-10 text-center text-sm text-neutral-500">No messages yet. Say hi 👋</p>}
+        {messages.length === 0 && <p className="mt-10 text-center text-sm text-on-surface-variant">No messages yet. Say hi 👋</p>}
         {messages.map((m, i) => {
           const prev = messages[i - 1];
           const next = messages[i + 1];
@@ -103,14 +103,14 @@ export default function Thread({ conversationId, meId, title, subtitle, showName
           return (
             <div key={m.id}>
               {showTime && (
-                <div className="my-3 text-center text-xs text-neutral-500">
+                <div className="my-3 text-center text-xs text-on-surface-variant">
                   {new Date(m.createdAt).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" })}
                 </div>
               )}
               <div className={`flex flex-col ${mine ? "items-end" : "items-start"} ${firstOfRun ? "mt-2" : "mt-0.5"}`}>
-                {showNames && !mine && firstOfRun && <span className="mb-0.5 ml-3 text-xs text-neutral-500">{m.senderName}</span>}
+                {showNames && !mine && firstOfRun && <span className="mb-0.5 ml-3 text-xs text-on-surface-variant">{m.senderName}</span>}
                 {m.unsent ? (
-                  <span className="px-3 py-1 text-xs italic text-neutral-500">{mine ? "You" : m.senderName} unsent a message</span>
+                  <span className="px-3 py-1 text-xs italic text-on-surface-variant">{mine ? "You" : m.senderName} unsent a message</span>
                 ) : (
                   <>
                     <div className={`group relative flex max-w-[75%] flex-col gap-1 ${mine ? "items-end" : "items-start"}`}>
@@ -129,11 +129,11 @@ export default function Thread({ conversationId, meId, title, subtitle, showName
                         </button>
                       )}
                       {mine && !m.body && m.hasImage && (
-                        <button type="button" onClick={() => setMenuFor(menuFor === m.id ? null : m.id)} className="text-xs text-neutral-500">⋯</button>
+                        <button type="button" onClick={() => setMenuFor(menuFor === m.id ? null : m.id)} className="text-xs text-on-surface-variant">⋯</button>
                       )}
                     </div>
                     {mine && menuFor === m.id && (
-                      <button onClick={() => unsend(m.id)} className="mt-1 rounded-full bg-neutral-200 px-3 py-1 text-xs font-medium text-red-600 dark:bg-neutral-800">
+                      <button onClick={() => unsend(m.id)} className="mt-1 rounded-full bg-surface-container-highest px-3 py-1 text-xs font-medium text-error">
                         Unsend
                       </button>
                     )}
@@ -145,17 +145,17 @@ export default function Thread({ conversationId, meId, title, subtitle, showName
         })}
       </div>
 
-      {error && <p role="alert" className="px-4 pb-1 text-xs text-red-600">{error}</p>}
+      {error && <p role="alert" className="px-4 pb-1 text-xs text-error">{error}</p>}
       {preview && (
         <div className="flex items-center gap-2 px-4 pb-2">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={preview} alt="Attachment preview" className="h-16 rounded-xl" />
-          <button type="button" onClick={() => pick(null)} className="text-xs text-neutral-500">Remove</button>
+          <button type="button" onClick={() => pick(null)} className="text-xs text-on-surface-variant">Remove</button>
         </div>
       )}
-      <form onSubmit={send} className="flex items-end gap-2 border-t border-black/10 p-3 dark:border-white/10">
+      <form onSubmit={send} className="flex items-end gap-2 border-t border-outline-variant p-3">
         <input ref={fileInput} type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden onChange={(e) => pick(e.target.files?.[0] ?? null)} />
-        <button type="button" aria-label="Attach photo" onClick={() => fileInput.current?.click()} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-neutral-200 text-xl text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">+</button>
+        <button type="button" aria-label="Attach photo" onClick={() => fileInput.current?.click()} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-surface-container-highest text-xl text-on-surface-variant">+</button>
         <textarea
           value={text}
           onChange={(e) => setText(e.target.value)}
@@ -163,9 +163,9 @@ export default function Thread({ conversationId, meId, title, subtitle, showName
           rows={1}
           maxLength={4000}
           placeholder="iMessage"
-          className="max-h-32 min-h-9 flex-1 resize-none rounded-[18px] border border-black/20 bg-transparent px-4 py-1.5 outline-none dark:border-white/25"
+          className="max-h-32 min-h-9 flex-1 resize-none rounded-[18px] border border-outline bg-transparent px-4 py-1.5 outline-none"
         />
-        <button disabled={sending || (!text.trim() && !file)} aria-label="Send" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#0b84fe] font-bold text-white disabled:opacity-40">↑</button>
+        <button disabled={sending || (!text.trim() && !file)} aria-label="Send" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary font-bold text-on-primary disabled:opacity-40">↑</button>
       </form>
     </div>
   );

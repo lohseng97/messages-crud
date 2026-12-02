@@ -25,10 +25,10 @@ export default async function TaskPage({ params }: { params: Promise<{ id: strin
 
   return (
     <main className="mx-auto w-full max-w-2xl space-y-6 p-6">
-      <Link href={`/projects/${id}`} className="text-sm text-[#0b84fe]">← {t.project.name}</Link>
+      <Link href={`/projects/${id}`} className="text-sm text-primary">← {t.project.name}</Link>
       <div>
         <h1 className="text-2xl font-semibold">{t.title}</h1>
-        <p className="text-sm text-neutral-500">Created by {t.createdBy.name} · {t.createdAt.toLocaleDateString()}</p>
+        <p className="text-sm text-on-surface-variant">Created by {t.createdBy.name} · {t.createdAt.toLocaleDateString()}</p>
       </div>
 
       {writable ? (
@@ -43,10 +43,10 @@ export default async function TaskPage({ params }: { params: Promise<{ id: strin
         <p className="whitespace-pre-wrap text-sm">{t.body || "No details."}</p>
       )}
       {canDelete && (
-        <form action={deleteTask.bind(null, taskId)}><button className="rounded-full border border-red-300 px-4 py-2 text-sm text-red-600">Delete task</button></form>
+        <form action={deleteTask.bind(null, taskId)}><button className="rounded-full border border-error px-4 py-2 text-sm text-error">Delete task</button></form>
       )}
 
-      <section className="space-y-3 border-t border-black/10 pt-4 dark:border-white/10">
+      <section className="space-y-3 border-t border-outline-variant pt-4">
         <h2 className="font-semibold">Comments ({t.comments.length})</h2>
         <ul className="space-y-2">
           {t.comments.map((c) => (

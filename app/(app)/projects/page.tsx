@@ -25,21 +25,21 @@ export default async function Projects({ searchParams }: { searchParams: Promise
     <main className="mx-auto w-full max-w-3xl space-y-6 p-6">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-semibold">{showArchived ? "Archived projects" : "Projects"}</h1>
-        {canWrite(user.role) && <Link href="/projects/new" className="rounded-full bg-[#0b84fe] px-4 py-2 text-sm font-medium text-white">New project</Link>}
+        {canWrite(user.role) && <Link href="/projects/new" className="rounded-full bg-primary px-4 py-2 text-sm font-medium text-on-primary">New project</Link>}
       </div>
       <form className="flex gap-2">
-        <input name="q" defaultValue={q} placeholder="Search…" className="flex-1 rounded-full border border-black/15 bg-transparent px-4 py-2 dark:border-white/20" />
+        <input name="q" defaultValue={q} placeholder="Search…" className="flex-1 rounded-full border border-outline bg-transparent px-4 py-2" />
         {showArchived && <input type="hidden" name="archived" value="1" />}
-        <button className="rounded-full border border-black/15 px-4 dark:border-white/20">Search</button>
-        <Link href={showArchived ? "/projects" : "/projects?archived=1"} className="rounded-full border border-black/15 px-4 py-2 text-sm dark:border-white/20">{showArchived ? "Active" : "Archived"}</Link>
+        <button className="rounded-full border border-outline px-4">Search</button>
+        <Link href={showArchived ? "/projects" : "/projects?archived=1"} className="rounded-full border border-outline px-4 py-2 text-sm">{showArchived ? "Active" : "Archived"}</Link>
       </form>
-      <ul className="divide-y divide-black/10 rounded-2xl border border-black/10 dark:divide-white/10 dark:border-white/10">
-        {items.length === 0 && <li className="p-6 text-center text-neutral-500">No projects found.</li>}
+      <ul className="divide-y divide-outline-variant rounded-2xl border border-outline-variant">
+        {items.length === 0 && <li className="p-6 text-center text-on-surface-variant">No projects found.</li>}
         {items.map((p) => (
           <li key={p.id}>
-            <Link href={`/projects/${p.id}`} className="block p-4 hover:bg-black/[.03] dark:hover:bg-white/[.04]">
+            <Link href={`/projects/${p.id}`} className="block p-4 hover:bg-on-surface/5">
               <div className="font-medium">{p.name}</div>
-              <div className="line-clamp-1 text-sm text-neutral-500">{p.description || "No description"} · {p.owner.name}</div>
+              <div className="line-clamp-1 text-sm text-on-surface-variant">{p.description || "No description"} · {p.owner.name}</div>
             </Link>
           </li>
         ))}

@@ -12,7 +12,7 @@ type Props = {
   resetOnSuccess?: boolean;
 };
 
-const input = "w-full rounded-lg border border-black/15 bg-transparent px-3 py-2 text-sm dark:border-white/20";
+const input = "w-full rounded-lg border border-outline bg-transparent px-3 py-2 text-sm";
 
 export default function TaskForm({ action, users, initial, submitLabel, showStatus, resetOnSuccess }: Props) {
   const [state, formAction, pending] = useActionState(action, undefined);
@@ -24,10 +24,10 @@ export default function TaskForm({ action, users, initial, submitLabel, showStat
 
   return (
     <form ref={ref} action={formAction} className="space-y-3">
-      {state?.error && <p role="alert" className="text-sm text-red-600">{state.error}</p>}
+      {state?.error && <p role="alert" className="text-sm text-error">{state.error}</p>}
       <div>
         <input name="title" defaultValue={initial?.title} placeholder="Task title" required maxLength={140} className={input} />
-        {fe.title?.map((e) => <span key={e} className="text-xs text-red-600">{e}</span>)}
+        {fe.title?.map((e) => <span key={e} className="text-xs text-error">{e}</span>)}
       </div>
       <textarea name="body" defaultValue={initial?.body} placeholder="Details (optional)" rows={initial ? 5 : 2} className={input} />
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -54,8 +54,8 @@ export default function TaskForm({ action, users, initial, submitLabel, showStat
         </label>
       </div>
       <div className="flex items-center gap-3">
-        <button disabled={pending} className="rounded-full bg-[#0b84fe] px-4 py-2 text-sm font-medium text-white disabled:opacity-60">{pending ? "Saving…" : submitLabel}</button>
-        {state?.ok && !resetOnSuccess && <span className="text-sm text-green-600">Saved</span>}
+        <button disabled={pending} className="rounded-full bg-primary px-4 py-2 text-sm font-medium text-on-primary disabled:opacity-60">{pending ? "Saving…" : submitLabel}</button>
+        {state?.ok && !resetOnSuccess && <span className="text-sm text-primary">Saved</span>}
       </div>
     </form>
   );
