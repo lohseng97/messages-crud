@@ -38,8 +38,33 @@ The demo accounts are for local use only. Do not seed them in production.
 | `sam@example.com` | member |
 | `val@example.com` | viewer (read-only) |
 
+**Production / a fresh database:** public signup never creates an admin, and new signups get the `viewer` role. Create the first admin from the command line:
+
+```bash
+npm run user:create-admin                                  # prompts for email, name, password
+npm run user:create-admin -- --email you@example.com --name "Your Name"
+```
+
+Promote or demote anyone with:
+
+```bash
+npm run user:set-role -- --email sam@example.com --role member   # admin | member | viewer
+npm run user:set-role -- --email sam@example.com --role viewer --force  # only if demoting the last admin
+```
+
+`set-role` refuses to demote the only remaining admin unless `--force` is passed.
+
+**Signup settings** (all optional, in `.env`; see `.env.example`):
+- `ALLOWED_EMAIL_DOMAIN=example.com` allows signups only from that exact domain (a leading `@` is ignored). This is **not** verified access control: anyone can type an address at that domain until email verification or invites exist.
+- `TRUST_PROXY=true` makes the app read the client IP from `X-Forwarded-For` / `X-Real-IP` for the per-IP limit. Set it **only** behind a proxy that overwrites these headers. Otherwise clients can spoof them to bypass the per-IP limit. Without it, there is no per-IP limit, and the per-email and global limits still apply.
+- `TRUST_PROXY_HOPS` (default 1) is the number of trusted proxies in front of the app. Proxies such as nginx (`$proxy_add_x_forwarded_for`) and AWS load balancers append the address they received on the **right** of `X-Forwarded-For`, so the client IP is the entry that many positions from the right. The **right-most entries are the trustworthy ones**; anything further left can be sent by the client. If the header has fewer entries than the hop count, the IP is treated as unavailable and no per-IP limit applies.
+- Limitation: without a CAPTCHA, an invite code or admin approval, a script can still use up the global signup cap with well-formed junk emails and create junk viewer accounts. This is an accepted limitation of this change.
+- `SIGNUP_RATE_PER_IP` (default 5), `SIGNUP_RATE_GLOBAL` (default 100) and `SIGNUP_RATE_WINDOW_MINUTES` (default 60) set the signup limits. Each limit has a fallback for missing or invalid values. Per email, the limit is 3 attempts per window. Limits are in memory, per process.
+
+Run the signup unit tests with `npm run test:signup`.
+
 ## Features
-- **Auth:** signup/login, bcrypt, signed httpOnly session cookie, roles (admin/member/viewer), login rate limit
+- **Auth:** signup/login, bcrypt, signed httpOnly session cookie, roles (admin/member/viewer), login and signup rate limits. Signups default to `viewer`; admins are created with `npm run user:create-admin` and roles changed with `npm run user:set-role`
 - **Projects:** create, edit, archive/restore, delete, search, pagination; only owner/admin can modify
 - **Tasks:** per-project kanban board (To do / In progress / Done) with drag-and-drop, priority, due date and assignee; creator, project owner or admin can delete
 - **Comments:** on each task; authors edit or delete their own, admins can delete any

@@ -27,6 +27,9 @@ export const newConversationSchema = z.object({
   userIds: z.array(z.string().min(1)).min(1).max(100),
 });
 
+export const ROLES = ["admin", "member", "viewer"] as const;
+export const roleSchema = z.enum(ROLES);
+
 export const STATUSES = ["todo", "doing", "done"] as const;
 export const PRIORITIES = ["low", "medium", "high"] as const;
 

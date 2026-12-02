@@ -7,7 +7,10 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test:session-secret": "tsx --test lib/session-secret.test.ts"
+    "user:create-admin": "tsx prisma/create-admin.ts",
+    "user:set-role": "tsx prisma/set-role.ts",
+    "test:session-secret": "tsx --test lib/session-secret.test.ts",
+    "test:signup": "tsx --test lib/signup-guard.test.ts"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",
