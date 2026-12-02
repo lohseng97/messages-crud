@@ -27,11 +27,11 @@ export default async function Projects({ searchParams }: { searchParams: Promise
         <h1 className="text-2xl font-semibold">{showArchived ? "Archived projects" : "Projects"}</h1>
         {canWrite(user.role) && <Link href="/projects/new" className="rounded-full bg-primary px-4 py-2 text-sm font-medium text-on-primary">New project</Link>}
       </div>
-      <form className="flex gap-2">
-        <input name="q" defaultValue={q} placeholder="Search…" className="flex-1 rounded-full border border-outline bg-transparent px-4 py-2" />
+      <form className="flex flex-wrap gap-2">
+        <input name="q" defaultValue={q} placeholder="Search…" className="min-w-0 basis-full rounded-full border border-outline bg-transparent px-4 py-2 sm:basis-0 sm:flex-1" />
         {showArchived && <input type="hidden" name="archived" value="1" />}
-        <button className="rounded-full border border-outline px-4">Search</button>
-        <Link href={showArchived ? "/projects" : "/projects?archived=1"} className="rounded-full border border-outline px-4 py-2 text-sm">{showArchived ? "Active" : "Archived"}</Link>
+        <button className="h-11 rounded-full border border-outline px-4 sm:h-auto">Search</button>
+        <Link href={showArchived ? "/projects" : "/projects?archived=1"} className="inline-flex h-11 items-center rounded-full border border-outline px-4 text-sm sm:h-auto sm:py-2">{showArchived ? "Active" : "Archived"}</Link>
       </form>
       <ul className="divide-y divide-outline-variant rounded-2xl border border-outline-variant">
         {items.length === 0 && <li className="p-6 text-center text-on-surface-variant">No projects found.</li>}

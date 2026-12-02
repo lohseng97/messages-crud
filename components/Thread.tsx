@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import BackToMessages from "@/components/BackToMessages";
 import type { MessageDTO } from "@/lib/messaging";
 
 type Props = {
@@ -78,9 +79,10 @@ export default function Thread({ conversationId, meId, title, subtitle, showName
 
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-[var(--background)]">
-      <header className="border-b border-outline-variant bg-surface-container/80 py-2 text-center backdrop-blur">
-        <div className="font-semibold">{title}</div>
-        {subtitle && <div className="text-xs text-on-surface-variant">{subtitle}</div>}
+      <header className="relative border-b border-outline-variant bg-surface-container/80 px-12 py-2 text-center backdrop-blur sm:px-4">
+        <BackToMessages className="absolute left-1 top-1/2 -translate-y-1/2" />
+        <div className="truncate font-semibold">{title}</div>
+        {subtitle && <div className="truncate text-xs text-on-surface-variant">{subtitle}</div>}
       </header>
 
       <div
