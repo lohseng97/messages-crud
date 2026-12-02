@@ -24,3 +24,30 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+
+/* iMessage-style bubbles */
+:root {
+  --imsg-blue: #0b84fe;
+  --imsg-gray: #e9e9eb;
+  --imsg-gray-text: #000;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --imsg-gray: #262629;
+    --imsg-gray-text: #fff;
+  }
+}
+.bubble {
+  position: relative;
+  padding: 7px 14px;
+  border-radius: 18px;
+  font-size: 15px;
+  line-height: 1.3;
+}
+.bubble-out { background: var(--imsg-blue); color: #fff; }
+.bubble-in { background: var(--imsg-gray); color: var(--imsg-gray-text); }
+.bubble.tail::before, .bubble.tail::after { content: ""; position: absolute; bottom: 0; height: 18px; }
+.bubble-out.tail::before { right: -7px; width: 20px; background: var(--imsg-blue); border-bottom-left-radius: 16px 14px; }
+.bubble-out.tail::after { right: -26px; width: 26px; background: var(--background); border-bottom-left-radius: 10px; }
+.bubble-in.tail::before { left: -7px; width: 20px; background: var(--imsg-gray); border-bottom-right-radius: 16px 14px; }
+.bubble-in.tail::after { left: -26px; width: 26px; background: var(--background); border-bottom-right-radius: 10px; }

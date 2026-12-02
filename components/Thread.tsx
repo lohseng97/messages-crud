@@ -1,0 +1,172 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { MessageDTO } from "@/lib/messaging";
+
+type Props = {
+  conversationId: string;
+  meId: string;
+  title: string;
+  subtitle: string;
+  showNames: boolean;
+  initial: MessageDTO[];
+};
+
+const GAP_MS = 10 * 60_000; // show a timestamp after a 10 min pause
+
+export default function Thread({ conversationId, meId, title, subtitle, showNames, initial }: Props) {
+  const [messages, setMessages] = useState(initial);
+  const [text, setText] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
+  const [menuFor, setMenuFor] = useState<string | null>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  const stick = useRef(true);
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const r = await fetch(`/api/conversations/${conversationId}/messages`, { cache: "no-store" });
+      if (r.ok) setMessages((await r.json()).messages);
+    } catch {}
+  }, [conversationId]);
+
+  useEffect(() => {
+    const t = setInterval(() => document.visibilityState === "visible" && load(), 2500);
+    return () => clearInterval(t);
+  }, [load]);
+
+  useEffect(() => {
+    const el = scroller.current;
+    if (el && stick.current) el.scrollTop = el.scrollHeight;
+  }, [messages]);
+
+  function pick(f: File | null) {
+    if (preview) URL.revokeObjectURL(preview);
+    setFile(f);
+    setPreview(f ? URL.createObjectURL(f) : null);
+    if (!f && fileInput.current) fileInput.current.value = "";
+  }
+
+  async function send(e: React.FormEvent) {
+    e.preventDefault();
+    if (sending || (!text.trim() && !file)) return;
+    setSending(true);
+    setError(null);
+    const fd = new FormData();
+    fd.set("body", text);
+    if (file) fd.set("image", file);
+    const r = await fetch(`/api/conversations/${conversationId}/messages`, { method: "POST", body: fd });
+    setSending(false);
+    if (!r.ok) return setError((await r.json().catch(() => null))?.error ?? "Failed to send");
+    setText("");
+    pick(null);
+    stick.current = true;
+    await load();
+  }
+
+  async function unsend(id: string) {
+    setMenuFor(null);
+    // Optimistic: show as unsent immediately, reconcile on next poll.
+    setMessages((ms) => ms.map((m) => (m.id === id ? { ...m, unsent: true, body: "", hasImage: false } : m)));
+    const r = await fetch(`/api/messages/${id}/unsend`, { method: "POST" });
+    if (!r.ok) setError("Couldn't unsend");
+    load();
+  }
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col bg-[var(--background)]">
+      <header className="border-b border-black/10 bg-[#f6f6f8]/80 py-2 text-center backdrop-blur dark:border-white/10 dark:bg-[#1c1c1e]/80">
+        <div className="font-semibold">{title}</div>
+        {subtitle && <div className="text-xs text-neutral-500">{subtitle}</div>}
+      </header>
+
+      <div
+        ref={scroller}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+        }}
+        className="flex-1 overflow-y-auto px-4 py-3"
+      >
+        {messages.length === 0 && <p className="mt-10 text-center text-sm text-neutral-500">No messages yet. Say hi 👋</p>}
+        {messages.map((m, i) => {
+          const prev = messages[i - 1];
+          const next = messages[i + 1];
+          const mine = m.senderId === meId;
+          const t = new Date(m.createdAt).getTime();
+          const showTime = !prev || t - new Date(prev.createdAt).getTime() > GAP_MS;
+          const firstOfRun = showTime || prev.senderId !== m.senderId;
+          const lastOfRun = !next || next.senderId !== m.senderId || new Date(next.createdAt).getTime() - t > GAP_MS;
+          return (
+            <div key={m.id}>
+              {showTime && (
+                <div className="my-3 text-center text-xs text-neutral-500">
+                  {new Date(m.createdAt).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" })}
+                </div>
+              )}
+              <div className={`flex flex-col ${mine ? "items-end" : "items-start"} ${firstOfRun ? "mt-2" : "mt-0.5"}`}>
+                {showNames && !mine && firstOfRun && <span className="mb-0.5 ml-3 text-xs text-neutral-500">{m.senderName}</span>}
+                {m.unsent ? (
+                  <span className="px-3 py-1 text-xs italic text-neutral-500">{mine ? "You" : m.senderName} unsent a message</span>
+                ) : (
+                  <>
+                    <div className={`group relative flex max-w-[75%] flex-col gap-1 ${mine ? "items-end" : "items-start"}`}>
+                      {m.hasImage && (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={`/api/images/${m.id}`} alt="Shared photo" loading="lazy" className="max-h-80 max-w-full rounded-[18px] object-cover" onLoad={() => { if (stick.current && scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight; }} />
+                      )}
+                      {m.body && (
+                        <button
+                          type="button"
+                          disabled={!mine}
+                          onClick={() => setMenuFor(menuFor === m.id ? null : m.id)}
+                          className={`bubble ${mine ? "bubble-out" : "bubble-in"} ${lastOfRun ? "tail" : ""} cursor-default whitespace-pre-wrap break-words text-left`}
+                        >
+                          {m.body}
+                        </button>
+                      )}
+                      {mine && !m.body && m.hasImage && (
+                        <button type="button" onClick={() => setMenuFor(menuFor === m.id ? null : m.id)} className="text-xs text-neutral-500">⋯</button>
+                      )}
+                    </div>
+                    {mine && menuFor === m.id && (
+                      <button onClick={() => unsend(m.id)} className="mt-1 rounded-full bg-neutral-200 px-3 py-1 text-xs font-medium text-red-600 dark:bg-neutral-800">
+                        Unsend
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {error && <p role="alert" className="px-4 pb-1 text-xs text-red-600">{error}</p>}
+      {preview && (
+        <div className="flex items-center gap-2 px-4 pb-2">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={preview} alt="Attachment preview" className="h-16 rounded-xl" />
+          <button type="button" onClick={() => pick(null)} className="text-xs text-neutral-500">Remove</button>
+        </div>
+      )}
+      <form onSubmit={send} className="flex items-end gap-2 border-t border-black/10 p-3 dark:border-white/10">
+        <input ref={fileInput} type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden onChange={(e) => pick(e.target.files?.[0] ?? null)} />
+        <button type="button" aria-label="Attach photo" onClick={() => fileInput.current?.click()} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-neutral-200 text-xl text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">+</button>
+        <textarea
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }}
+          rows={1}
+          maxLength={4000}
+          placeholder="iMessage"
+          className="max-h-32 min-h-9 flex-1 resize-none rounded-[18px] border border-black/20 bg-transparent px-4 py-1.5 outline-none dark:border-white/25"
+        />
+        <button disabled={sending || (!text.trim() && !file)} aria-label="Send" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#0b84fe] font-bold text-white disabled:opacity-40">↑</button>
+      </form>
+    </div>
+  );
+}
