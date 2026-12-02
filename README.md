@@ -45,7 +45,16 @@ The demo accounts are for local use only. Do not seed them in production.
 - Viewers are read-only on projects, tasks and comments (they can still send messages); every change is also checked on the server
 
 ## Switch to Postgres
-Change `provider` in `prisma/schema.prisma` to `postgresql`, set `DATABASE_URL`, delete `prisma/migrations`, run `npx prisma migrate dev`.
+Not done yet (TODO). See [Scaling beyond one instance](#scaling-beyond-one-instance) for the steps. Do not delete `prisma/migrations`: migrations already applied to a database must stay in the repo. For Postgres, add a new baseline migration instead.
+
+## Configuration
+- `CONVERSATION_LIST_LIMIT` (optional): how many of the most recently active direct and group conversations the sidebar shows, in addition to Everyone. Integer, default `100`, clamped to 10 to 500. There is no pagination yet, so conversations beyond the limit are not shown.
+
+## Tests
+- `npm test`: runs every suite below.
+- `npm run test:feed`: change-feed logic (overlap window, cursor, merge order, unsend).
+- `npm run test:ratelimit`: rate limiter (per-key limits, expired-key sweep, LRU eviction under a flood of keys).
+- `npm run test:db`: the message change feed against a throwaway SQLite file (`prisma/test.db`). It is migrated fresh on each run and deleted afterwards.
 
 ## Scaling beyond one instance
 Not implemented yet; these are TODO. The app runs as one process with SQLite and images on local disk.

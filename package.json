@@ -6,7 +6,11 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test": "tsx --conditions=react-server --test lib/message-feed.test.ts lib/ratelimit.test.ts lib/messaging.test.ts",
+    "test:feed": "tsx --test lib/message-feed.test.ts",
+    "test:ratelimit": "tsx --test lib/ratelimit.test.ts",
+    "test:db": "tsx --conditions=react-server --test lib/messaging.test.ts"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",
