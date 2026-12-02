@@ -1,5 +1,6 @@
 // Run with: npm run test:session-secret
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import test from "node:test";
 import { SESSION_SECRET_EXAMPLE, assertSessionSecret, sessionSecretProblem } from "./session-secret";
 
@@ -32,13 +33,26 @@ test("rejects any value containing change-me, case-insensitively", () => {
   }
 });
 
+test("rejects 32+ characters with too little variety", () => {
+  assert.match(sessionSecretProblem("a".repeat(32)) ?? "", /predictable/);
+  assert.match(sessionSecretProblem("passwordpasswordpasswordpassword") ?? "", /predictable/);
+  assert.match(sessionSecretProblem("abc".repeat(12)) ?? "", /predictable/);
+  assert.throws(() => assertSessionSecret("a".repeat(32)), /openssl rand -base64 32/);
+});
+
 test("accepts a strong 32+ character secret", () => {
   assert.equal(sessionSecretProblem(STRONG), null);
-  assert.equal(sessionSecretProblem("a".repeat(32)), null);
   assert.equal(assertSessionSecret(STRONG), STRONG);
 });
 
-test("accepts a value generated like the README suggests", () => {
+test("accepts a 44-character base64 value", () => {
   // openssl rand -base64 32 always yields 44 characters
   assert.equal(sessionSecretProblem("q1W2e3R4t5Y6u7I8o9P0aSdFgHjKlZxCvBnM+/=ab"), null);
+});
+
+test("accepts every real openssl rand -base64 32 output", () => {
+  for (let i = 0; i < 50; i++) {
+    const out = execFileSync("openssl", ["rand", "-base64", "32"]).toString().trim();
+    assert.equal(sessionSecretProblem(out), null, `rejected: ${out}`);
+  }
 });

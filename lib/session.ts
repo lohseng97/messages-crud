@@ -29,8 +29,11 @@ export async function createSession(userId: string) {
 export async function readSession(): Promise<string | null> {
   const token = (await cookies()).get(COOKIE)?.value;
   if (!token) return null;
+  // Resolve the key outside the try so a misconfigured SESSION_SECRET throws instead of
+  // looking like a logged-out visitor.
+  const secret = key();
   try {
-    const { payload } = await jwtVerify(token, key(), { algorithms: ["HS256"] });
+    const { payload } = await jwtVerify(token, secret, { algorithms: ["HS256"] });
     return typeof payload.userId === "string" ? payload.userId : null;
   } catch {
     return null;
