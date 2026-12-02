@@ -34,8 +34,23 @@ The demo accounts are for local use only. Do not seed them in production.
 | `sam@example.com` | member |
 | `val@example.com` | viewer (read-only) |
 
+**Production / a fresh database:** public signup never creates an admin, and new signups get the `viewer` role. Create the first admin from the command line:
+
+```bash
+npm run user:create-admin                                  # prompts for email, name, password
+npm run user:create-admin -- --email you@example.com --name "Your Name"
+```
+
+Promote or demote anyone with:
+
+```bash
+npm run user:set-role -- --email sam@example.com --role member   # admin | member | viewer
+```
+
+Optional: set `ALLOWED_EMAIL_DOMAIN=example.com` in `.env` to allow signups only from that exact email domain. Signup is rate-limited per client IP and globally.
+
 ## Features
-- **Auth:** signup/login, bcrypt, signed httpOnly session cookie, roles (admin/member/viewer), login rate limit
+- **Auth:** signup/login, bcrypt, signed httpOnly session cookie, roles (admin/member/viewer), login and signup rate limits. Signups default to `viewer`; admins are created with `npm run user:create-admin` and roles changed with `npm run user:set-role`
 - **Projects:** create, edit, archive/restore, delete, search, pagination; only owner/admin can modify
 - **Tasks:** per-project kanban board (To do / In progress / Done) with drag-and-drop, priority, due date and assignee; creator, project owner or admin can delete
 - **Comments:** on each task; authors edit or delete their own, admins can delete any
