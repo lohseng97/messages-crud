@@ -45,9 +45,17 @@ Promote or demote anyone with:
 
 ```bash
 npm run user:set-role -- --email sam@example.com --role member   # admin | member | viewer
+npm run user:set-role -- --email sam@example.com --role viewer --force  # only if demoting the last admin
 ```
 
-Optional: set `ALLOWED_EMAIL_DOMAIN=example.com` in `.env` to allow signups only from that exact email domain. Signup is rate-limited per client IP and globally.
+`set-role` refuses to demote the only remaining admin unless `--force` is passed.
+
+**Signup settings** (all optional, in `.env`; see `.env.example`):
+- `ALLOWED_EMAIL_DOMAIN=example.com` allows signups only from that exact domain (a leading `@` is ignored). This is **not** verified access control: anyone can type an address at that domain until email verification or invites exist.
+- `TRUST_PROXY=true` makes the app read the client IP from `X-Forwarded-For` / `X-Real-IP` for the per-IP limit. Set it **only** behind a proxy that overwrites these headers. Otherwise clients can spoof them to bypass the per-IP limit. Without it, there is no per-IP limit, and the per-email and global limits still apply.
+- `SIGNUP_RATE_PER_IP` (default 5), `SIGNUP_RATE_GLOBAL` (default 100) and `SIGNUP_RATE_WINDOW_MINUTES` (default 60) set the signup limits. Each limit has a fallback for missing or invalid values. Per email, the limit is 3 attempts per window. Limits are in memory, per process.
+
+Run the signup unit tests with `npm run test:signup`.
 
 ## Features
 - **Auth:** signup/login, bcrypt, signed httpOnly session cookie, roles (admin/member/viewer), login and signup rate limits. Signups default to `viewer`; admins are created with `npm run user:create-admin` and roles changed with `npm run user:set-role`

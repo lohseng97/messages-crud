@@ -8,35 +8,40 @@ import { db } from "@/lib/db";
 import { createSession, destroySession } from "@/lib/session";
 import { loginSchema, signupSchema } from "@/lib/validators";
 import { rateLimit } from "@/lib/ratelimit";
+import {
+  isEmailInDomain,
+  normalizeAllowedDomain,
+  resolveClientIp,
+  signupLimits,
+  trustProxy,
+} from "@/lib/signup-guard";
 
 export type AuthState = { error?: string; fieldErrors?: Record<string, string[]> } | undefined;
 
-// Signup limits (in-memory, per process; see lib/ratelimit.ts).
-const SIGNUP_WINDOW_MS = 60 * 60_000;
-const SIGNUP_PER_IP = 5;
-const SIGNUP_GLOBAL = 100;
-
-async function clientIp() {
-  const h = await headers();
-  const forwarded = h.get("x-forwarded-for")?.split(",")[0]?.trim();
-  // Constant fallback: requests without any client IP share one bucket.
-  return forwarded || h.get("x-real-ip")?.trim() || "unknown";
-}
-
 export async function signup(_: AuthState, formData: FormData): Promise<AuthState> {
-  if (!rateLimit(`signup:ip:${await clientIp()}`, SIGNUP_PER_IP, SIGNUP_WINDOW_MS))
+  const env = process.env;
+  const limits = signupLimits(env); // in-memory, per process; see lib/ratelimit.ts
+  const h = await headers();
+  // Without TRUST_PROXY, forwarding headers are ignored and no per-IP limit applies.
+  const ip = resolveClientIp((name) => h.get(name), trustProxy(env));
+  if (ip && !rateLimit(`signup:ip:${ip}`, limits.perIp, limits.windowMs))
     return { error: "Too many sign-up attempts. Try again later." };
-  if (!rateLimit("signup:global", SIGNUP_GLOBAL, SIGNUP_WINDOW_MS))
-    return { error: "Sign-ups are temporarily unavailable. Try again later." };
 
   const parsed = signupSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { fieldErrors: parsed.error.flatten().fieldErrors };
   const { name, email, password } = parsed.data;
 
   // Optional gate: when ALLOWED_EMAIL_DOMAIN is set, only that exact domain may sign up.
-  const allowedDomain = process.env.ALLOWED_EMAIL_DOMAIN?.trim().toLowerCase();
-  if (allowedDomain && email.split("@")[1] !== allowedDomain)
+  // This is not access control: anyone can type an address at that domain.
+  const allowedDomain = normalizeAllowedDomain(env.ALLOWED_EMAIL_DOMAIN);
+  if (allowedDomain && !isEmailInDomain(email, allowedDomain))
     return { fieldErrors: { email: [`Sign-up is limited to @${allowedDomain} addresses`] } };
+
+  if (!rateLimit(`signup:email:${email}`, limits.perEmail, limits.windowMs))
+    return { error: "Too many sign-up attempts for this email. Try again later." };
+  // The global cap counts only validated requests, so junk input cannot use it up.
+  if (!rateLimit("signup:global", limits.global, limits.windowMs))
+    return { error: "Sign-ups are temporarily unavailable. Try again later." };
 
   // Public signups are always viewers. Admins come from `npm run user:create-admin`.
   let user;

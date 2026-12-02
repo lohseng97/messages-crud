@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "user:create-admin": "tsx prisma/create-admin.ts",
-    "user:set-role": "tsx prisma/set-role.ts"
+    "user:set-role": "tsx prisma/set-role.ts",
+    "test:signup": "tsx --test lib/signup-guard.test.ts"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",
