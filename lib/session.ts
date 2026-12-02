@@ -1,14 +1,13 @@
 import "server-only";
 import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
+import { assertSessionSecret } from "./session-secret";
 
 const COOKIE = "session";
 const TTL_DAYS = 7;
 
 function key() {
-  const s = process.env.SESSION_SECRET;
-  if (!s || s.length < 16) throw new Error("SESSION_SECRET is missing or too short");
-  return new TextEncoder().encode(s);
+  return new TextEncoder().encode(assertSessionSecret(process.env.SESSION_SECRET));
 }
 
 export async function createSession(userId: string) {
