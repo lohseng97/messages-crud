@@ -172,34 +172,81 @@ export async function ensureAllChannel() {
   );
 }
 
-export async function listConversations(userId: string) {
-  await ensureAllChannel();
-  const convs = await db.conversation.findMany({
-    where: { OR: [{ kind: "ALL" }, { members: { some: { userId } } }] },
-    orderBy: { updatedAt: "desc" },
-    include: {
-      members: { include: { user: { select: { id: true, name: true } } } },
-      messages: { orderBy: { createdAt: "desc" }, take: 1, include: { sender: { select: { name: true } } } },
+/** The sidebar shows Everyone plus this many most recently active direct and group conversations. */
+export const CONVERSATION_LIST_LIMIT = 50;
+
+export type ConversationSummary = {
+  id: string;
+  kind: string;
+  title: string;
+  preview: string;
+  unread: number;
+  at: string;
+};
+
+/**
+ * Sidebar rows with a fixed number of queries, independent of how many conversations there are:
+ * conversations (+ the members needed for titles, + the latest message) and one grouped unread count.
+ */
+export async function listConversations(userId: string): Promise<ConversationSummary[]> {
+  const everyoneRow = await ensureAllChannel();
+  const include = {
+    // Titles need the other person (DIRECT) or every name (unnamed GROUP). Named groups and Everyone need no members.
+    members: {
+      where: {
+        OR: [
+          { userId },
+          { userId: { not: userId }, conversation: { kind: "DIRECT" } },
+          { conversation: { kind: "GROUP", OR: [{ name: null }, { name: "" }] } },
+        ],
+      },
+      select: { userId: true, lastReadAt: true, user: { select: { id: true, name: true } } },
     },
+    messages: {
+      orderBy: { createdAt: "desc" as const },
+      take: 1,
+      select: { senderId: true, body: true, unsentAt: true, createdAt: true, sender: { select: { name: true } } },
+    },
+  };
+  const [everyone, mine] = await Promise.all([
+    db.conversation.findMany({ where: { id: everyoneRow.id }, include }),
+    db.conversation.findMany({
+      where: { kind: { not: "ALL" }, members: { some: { userId } } },
+      orderBy: { updatedAt: "desc" },
+      take: CONVERSATION_LIST_LIMIT,
+      include,
+    }),
+  ]);
+  const convs = [...everyone, ...mine].sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
+  if (convs.length === 0) return [];
+
+  // One grouped count. Unread = others' sent messages after my lastReadAt; Everyone counts all of them
+  // for users who have no member row there yet.
+  const unreadClauses = convs.map((c) => {
+    const me = c.members.find((m) => m.userId === userId);
+    return me ? { conversationId: c.id, createdAt: { gt: me.lastReadAt } } : { conversationId: c.id };
   });
-  return Promise.all(
-    convs.map(async (c) => {
-      const mine = c.members.find((m) => m.userId === userId);
-      const unread = await db.message.count({
-        where: {
-          conversationId: c.id,
-          senderId: { not: userId },
-          unsentAt: null,
-          ...(mine ? { createdAt: { gt: mine.lastReadAt } } : {}),
-        },
-      });
-      const last = c.messages[0];
-      const preview = !last
-        ? "No messages yet"
-        : last.unsentAt
-          ? `${last.senderId === userId ? "You" : last.sender.name} unsent a message`
-          : last.body || "📷 Photo";
-      return { id: c.id, kind: c.kind, title: conversationTitle(c, userId), preview, unread, at: (last?.createdAt ?? c.createdAt).toISOString() };
-    })
-  );
+  const counts = await db.message.groupBy({
+    by: ["conversationId"],
+    where: { senderId: { not: userId }, unsentAt: null, OR: unreadClauses },
+    _count: { _all: true },
+  });
+  const unreadBy = new Map(counts.map((r) => [r.conversationId, r._count._all]));
+
+  return convs.map((c) => {
+    const last = c.messages[0];
+    const preview = !last
+      ? "No messages yet"
+      : last.unsentAt
+        ? `${last.senderId === userId ? "You" : last.sender.name} unsent a message`
+        : last.body || "📷 Photo";
+    return {
+      id: c.id,
+      kind: c.kind,
+      title: conversationTitle(c, userId),
+      preview,
+      unread: unreadBy.get(c.id) ?? 0,
+      at: (last?.createdAt ?? c.createdAt).toISOString(),
+    };
+  });
 }
