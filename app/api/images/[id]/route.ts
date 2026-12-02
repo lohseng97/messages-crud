@@ -1,9 +1,8 @@
-import { readFile } from "node:fs/promises";
-import path from "node:path";
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getUser } from "@/lib/dal";
-import { UPLOAD_DIR, accessibleConversation } from "@/lib/messaging";
+import { accessibleConversation } from "@/lib/messaging";
+import { imageStorage } from "@/lib/storage";
 
 export async function GET(_: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -16,10 +15,11 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
   if (!/^[a-f0-9]{32}\.(png|jpg|gif|webp)$/.test(m.imageName)) return new NextResponse("Not found", { status: 404 });
 
   try {
-    const data = await readFile(path.join(UPLOAD_DIR, m.imageName));
-    return new NextResponse(new Uint8Array(data), {
+    const { body, size } = await imageStorage.open(m.imageName);
+    return new NextResponse(body, {
       headers: {
         "Content-Type": m.imageMime,
+        "Content-Length": String(size),
         "X-Content-Type-Options": "nosniff",
         "Content-Security-Policy": "default-src 'none'",
         "Cache-Control": "private, max-age=3600",

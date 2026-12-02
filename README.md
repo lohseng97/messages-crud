@@ -74,7 +74,23 @@ Run the signup unit tests with `npm run test:signup`.
 - Viewers are read-only on projects, tasks and comments (they can still send messages); every change is also checked on the server
 
 ## Switch to Postgres
-Change `provider` in `prisma/schema.prisma` to `postgresql`, set `DATABASE_URL`, delete `prisma/migrations`, run `npx prisma migrate dev`.
+Not done yet (TODO). See [Scaling beyond one instance](#scaling-beyond-one-instance) for the steps. Do not delete `prisma/migrations`: migrations already applied to a database must stay in the repo. For Postgres, add a new baseline migration instead.
+
+## Configuration
+- `CONVERSATION_LIST_LIMIT` (optional): how many of the most recently active direct and group conversations the sidebar shows, in addition to Everyone. Integer, default `100`, clamped to 10 to 500. There is no pagination yet, so conversations beyond the limit are not shown.
+
+## Tests
+- `npm test`: runs every suite below.
+- `npm run test:feed`: change-feed logic (overlap window, cursor, merge order, unsend).
+- `npm run test:ratelimit`: rate limiter (per-key limits, expired-key sweep, LRU eviction under a flood of keys).
+- `npm run test:db`: the message change feed against a throwaway SQLite file (`prisma/test.db`). It is migrated fresh on each run and deleted afterwards.
+
+## Scaling beyond one instance
+Not implemented yet; these are TODO. The app runs as one process with SQLite and images on local disk.
+
+- **Postgres (TODO):** set `provider = "postgresql"` in `prisma/schema.prisma` and point `DATABASE_URL` at the database. The SQLite migrations do not replay on Postgres, so create a new baseline migration on an empty Postgres database (`npx prisma migrate dev --name init_postgres`). Do not edit or delete migrations that have already been applied.
+- **Object storage for images (TODO):** routes use the `ImageStorage` interface in `lib/storage.ts` (save, delete, open a stream). Add an S3/R2 implementation there and select it in one place.
+- **Rate limits (TODO):** `lib/ratelimit.ts` is an in-memory map per process. Move it to Redis or a similar shared store so limits hold across instances.
 
 ## Not built yet
 Project members, audit log, password reset, task attachments, and automated tests.

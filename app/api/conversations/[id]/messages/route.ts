@@ -3,18 +3,52 @@ import { db } from "@/lib/db";
 import { getUser } from "@/lib/dal";
 import { rateLimit } from "@/lib/ratelimit";
 import {
-  MAX_IMAGE_BYTES, accessibleConversation, loadMessages, markRead, sameOrigin, saveImage, sniffImage,
+  MAX_IMAGE_BYTES, accessibleConversation, canAccessConversation, loadMessageChanges,
+  loadMessages, markRead, sameOrigin, sniffImage,
 } from "@/lib/messaging";
+import { EPOCH_CURSOR, nextCursor } from "@/lib/message-feed";
+import { imageStorage } from "@/lib/storage";
 
 type Ctx = { params: Promise<{ id: string }> };
 
-export async function GET(_: Request, { params }: Ctx) {
+/**
+ * Without `?after`: full recent history, and the conversation is marked read (the user opened it).
+ * With `?after=<cursor>`: messages created or unsent since (cursor - OVERLAP_MS), plus the next cursor.
+ * The overlap re-sends a few recent messages for a short time after activity; the client merges by id.
+ * markRead runs only when a message from someone else was created after the cursor itself, so an
+ * idle poll returns an empty list and performs no write.
+ */
+export async function GET(req: Request, { params }: Ctx) {
   const { id } = await params;
   const user = await getUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (!(await accessibleConversation(user.id, id))) return NextResponse.json({ error: "Not found" }, { status: 404 });
-  await markRead(user.id, id);
-  return NextResponse.json({ messages: await loadMessages(id) }, { headers: { "Cache-Control": "no-store" } });
+  if (!(await canAccessConversation(user.id, id))) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  const headers = { "Cache-Control": "no-store" };
+
+  const after = parseCursor(new URL(req.url).searchParams.get("after"));
+  if (!after) {
+    await markRead(user.id, id);
+    const messages = await loadMessages(id);
+    return NextResponse.json({ messages, cursor: nextCursor(messages, EPOCH_CURSOR, new Date()) }, { headers });
+  }
+
+  const feed = await loadMessageChanges(id, after);
+  const newFromOthers = feed.messages.some((m) => m.senderId !== user.id && new Date(m.createdAt) > after);
+  if (newFromOthers) await markRead(user.id, id);
+  return NextResponse.json(
+    {
+      messages: feed.messages,
+      cursor: nextCursor(feed.messages, after.toISOString(), new Date()),
+      ...(feed.reset ? { reset: true } : {}),
+    },
+    { headers }
+  );
+}
+
+function parseCursor(value: string | null): Date | null {
+  if (!value) return null;
+  const t = Date.parse(value);
+  return Number.isNaN(t) ? null : new Date(t);
 }
 
 export async function POST(req: Request, { params }: Ctx) {
@@ -37,7 +71,7 @@ export async function POST(req: Request, { params }: Ctx) {
     const buf = Buffer.from(await file.arrayBuffer());
     const type = sniffImage(buf);
     if (!type) return NextResponse.json({ error: "Only PNG, JPEG, GIF or WebP images" }, { status: 415 });
-    imageName = await saveImage(buf, type.ext);
+    imageName = await imageStorage.save(buf, type.ext);
     imageMime = type.mime;
   }
   if (!body && !imageName) return NextResponse.json({ error: "Empty message" }, { status: 400 });
