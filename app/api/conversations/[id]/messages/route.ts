@@ -3,17 +3,20 @@ import { db } from "@/lib/db";
 import { getUser } from "@/lib/dal";
 import { rateLimit } from "@/lib/ratelimit";
 import {
-  EPOCH_CURSOR, MAX_IMAGE_BYTES, accessibleConversation, canAccessConversation, feedCursor, loadMessageChanges,
+  MAX_IMAGE_BYTES, accessibleConversation, canAccessConversation, loadMessageChanges,
   loadMessages, markRead, sameOrigin, sniffImage,
 } from "@/lib/messaging";
+import { EPOCH_CURSOR, nextCursor } from "@/lib/message-feed";
 import { imageStorage } from "@/lib/storage";
 
 type Ctx = { params: Promise<{ id: string }> };
 
 /**
  * Without `?after`: full recent history, and the conversation is marked read (the user opened it).
- * With `?after=<cursor>`: only messages created or unsent since the cursor, plus the next cursor.
- * An idle poll returns an empty list and performs no write.
+ * With `?after=<cursor>`: messages created or unsent since (cursor - OVERLAP_MS), plus the next cursor.
+ * The overlap re-sends a few recent messages for a short time after activity; the client merges by id.
+ * markRead runs only when a message from someone else was created after the cursor itself, so an
+ * idle poll returns an empty list and performs no write.
  */
 export async function GET(req: Request, { params }: Ctx) {
   const { id } = await params;
@@ -26,14 +29,18 @@ export async function GET(req: Request, { params }: Ctx) {
   if (!after) {
     await markRead(user.id, id);
     const messages = await loadMessages(id);
-    return NextResponse.json({ messages, cursor: feedCursor(messages, EPOCH_CURSOR) }, { headers });
+    return NextResponse.json({ messages, cursor: nextCursor(messages, EPOCH_CURSOR, new Date()) }, { headers });
   }
 
   const feed = await loadMessageChanges(id, after);
   const newFromOthers = feed.messages.some((m) => m.senderId !== user.id && new Date(m.createdAt) > after);
   if (newFromOthers) await markRead(user.id, id);
   return NextResponse.json(
-    { messages: feed.messages, cursor: feedCursor(feed.messages, after.toISOString()), ...(feed.reset ? { reset: true } : {}) },
+    {
+      messages: feed.messages,
+      cursor: nextCursor(feed.messages, after.toISOString(), new Date()),
+      ...(feed.reset ? { reset: true } : {}),
+    },
     { headers }
   );
 }

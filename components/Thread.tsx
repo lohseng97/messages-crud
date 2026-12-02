@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { MessageDTO } from "@/lib/messaging";
+import { EPOCH_CURSOR, laterCursor, latestChange, mergeMessages, type MessageDTO } from "@/lib/message-feed";
 
 type Props = {
   conversationId: string;
@@ -13,26 +13,13 @@ type Props = {
 };
 
 const GAP_MS = 10 * 60_000; // show a timestamp after a 10 min pause
-const EPOCH = "1970-01-01T00:00:00.000Z";
-
-/** Latest change (createdAt or unsentAt) seen in a list; the next poll asks for changes after it. */
-function latestChange(list: MessageDTO[]) {
-  return list.reduce((max, m) => (m.changedAt > max ? m.changedAt : max), EPOCH);
-}
-
-/** Upserts by id, keeping order. An unknown message older than the loaded window is dropped. */
-function mergeMessages(prev: MessageDTO[], incoming: MessageDTO[]): MessageDTO[] {
-  const first = prev[0]?.createdAt;
-  const byId = new Map(prev.map((m) => [m.id, m] as const));
-  for (const m of incoming) {
-    if (!byId.has(m.id) && first && m.createdAt < first) continue;
-    byId.set(m.id, m);
-  }
-  return [...byId.values()];
-}
 
 export default function Thread({ conversationId, meId, title, subtitle, showNames, initial }: Props) {
   const [messages, setMessages] = useState(initial);
+  // Mirror of the list the component last rendered, so polls can tell whether anything changed.
+  const list = useRef(initial);
+  // Oldest createdAt of the loaded window: unknown messages older than this are not merged.
+  const floor = useRef(initial[0]?.createdAt ?? EPOCH_CURSOR);
   const cursor = useRef(latestChange(initial));
   const [text, setText] = useState("");
   const [file, setFile] = useState<File | null>(null);
@@ -44,17 +31,28 @@ export default function Thread({ conversationId, meId, title, subtitle, showName
   const stick = useRef(true);
   const fileInput = useRef<HTMLInputElement>(null);
 
-  // Incremental: only messages created or unsent since the cursor. Idle polls come back empty.
+  // Only state updates that change the list; a poll with nothing new does not re-render.
+  const show = useCallback((next: MessageDTO[]) => {
+    if (next === list.current) return;
+    list.current = next;
+    setMessages(next);
+  }, []);
+
+  // Incremental: messages created or unsent since the cursor (plus a short overlap). Idle polls come back empty.
   const load = useCallback(async () => {
     try {
       const r = await fetch(`/api/conversations/${conversationId}/messages?after=${encodeURIComponent(cursor.current)}`, { cache: "no-store" });
       if (!r.ok) return;
       const data: { messages: MessageDTO[]; cursor: string; reset?: boolean } = await r.json();
-      if (data.cursor > cursor.current) cursor.current = data.cursor;
-      if (data.reset) setMessages(data.messages);
-      else if (data.messages.length) setMessages((prev) => mergeMessages(prev, data.messages));
+      cursor.current = laterCursor(cursor.current, data.cursor);
+      if (data.reset) {
+        floor.current = data.messages[0]?.createdAt ?? floor.current;
+        show(data.messages);
+      } else {
+        show(mergeMessages(list.current, data.messages, floor.current));
+      }
     } catch {}
-  }, [conversationId]);
+  }, [conversationId, show]);
 
   useEffect(() => {
     const t = setInterval(() => document.visibilityState === "visible" && load(), 2500);
@@ -93,7 +91,7 @@ export default function Thread({ conversationId, meId, title, subtitle, showName
   async function unsend(id: string) {
     setMenuFor(null);
     // Optimistic: show as unsent immediately, reconcile on next poll.
-    setMessages((ms) => ms.map((m) => (m.id === id ? { ...m, unsent: true, body: "", hasImage: false } : m)));
+    show(list.current.map((m) => (m.id === id ? { ...m, unsent: true, body: "", hasImage: false } : m)));
     const r = await fetch(`/api/messages/${id}/unsend`, { method: "POST" });
     if (!r.ok) setError("Couldn't unsend");
     load();

@@ -1,5 +1,8 @@
 import "server-only";
 import { db } from "./db";
+import { lastChangeAt, overlapSince, type MessageDTO } from "./message-feed";
+
+export type { MessageDTO } from "./message-feed";
 
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
@@ -44,20 +47,6 @@ export function sameOrigin(req: Request) {
   }
 }
 
-export type MessageDTO = {
-  id: string;
-  senderId: string;
-  senderName: string;
-  body: string;
-  hasImage: boolean;
-  createdAt: string;
-  unsent: boolean;
-  /** Latest of createdAt and unsentAt: the message's last visible change. Used as the poll cursor. */
-  changedAt: string;
-};
-
-/** Cursor to use when a conversation has no messages yet. */
-export const EPOCH_CURSOR = new Date(0).toISOString();
 /** More changes than this in one poll means the client should reload its list instead. */
 export const CHANGE_FEED_LIMIT = 200;
 
@@ -72,7 +61,6 @@ function toMessageDTO(m: {
   unsentAt: Date | null;
   sender: { name: string };
 }): MessageDTO {
-  const changed = m.unsentAt && m.unsentAt > m.createdAt ? m.unsentAt : m.createdAt;
   return {
     id: m.id,
     senderId: m.senderId,
@@ -81,13 +69,8 @@ function toMessageDTO(m: {
     hasImage: !m.unsentAt && !!m.imageName,
     createdAt: m.createdAt.toISOString(),
     unsent: !!m.unsentAt,
-    changedAt: changed.toISOString(),
+    changedAt: lastChangeAt(m).toISOString(),
   };
-}
-
-/** Latest `changedAt` in the list, or `fallback` if the list is empty. */
-export function feedCursor(messages: MessageDTO[], fallback: string) {
-  return messages.reduce((max, m) => (m.changedAt > max ? m.changedAt : max), fallback);
 }
 
 /** The most recent `take` messages, oldest first (full history for a first load). */
@@ -102,22 +85,25 @@ export async function loadMessages(conversationId: string, take = 100): Promise<
 }
 
 /**
- * Messages created or unsent after `after`, oldest first. An unsend changes unsentAt but not
- * createdAt, so both columns are checked. `reset` means too many changes to send incrementally:
- * the caller should replace its list with `messages` (the recent history).
+ * Messages created or unsent since the poll window opened at (after - OVERLAP_MS), oldest first.
+ * The overlap catches messages whose timestamp was assigned before they committed; the client
+ * merges by id. An unsend changes unsentAt but not createdAt, so both columns are checked.
+ * `reset` means too many changes to send incrementally: the caller should replace its list with
+ * `messages` (the recent history).
  */
 export async function loadMessageChanges(conversationId: string, after: Date) {
+  const since = overlapSince(after);
   // Two index seeks ([conversationId, createdAt] and [conversationId, unsentAt]) instead of one OR,
   // which SQLite would answer by scanning the whole conversation.
   const [created, unsent] = await Promise.all([
     db.message.findMany({
-      where: { conversationId, createdAt: { gt: after } },
+      where: { conversationId, createdAt: { gt: since } },
       orderBy: { createdAt: "asc" },
       take: CHANGE_FEED_LIMIT,
       include: messageInclude,
     }),
     db.message.findMany({
-      where: { conversationId, unsentAt: { gt: after } },
+      where: { conversationId, unsentAt: { gt: since } },
       orderBy: { createdAt: "asc" },
       take: CHANGE_FEED_LIMIT,
       include: messageInclude,
@@ -156,8 +142,15 @@ export async function ensureAllChannel() {
   );
 }
 
-/** The sidebar shows Everyone plus this many most recently active direct and group conversations. */
-export const CONVERSATION_LIST_LIMIT = 50;
+/** The sidebar shows Everyone plus the CONVERSATION_LIST_LIMIT most recently active direct and group conversations. */
+export const CONVERSATION_LIST_DEFAULT = 100;
+
+/** CONVERSATION_LIST_LIMIT from the environment: an integer clamped to 10..500, default 100. */
+export function parseListLimit(raw: string | undefined): number {
+  const n = Number.parseInt(raw ?? "", 10);
+  if (!Number.isFinite(n)) return CONVERSATION_LIST_DEFAULT;
+  return Math.min(500, Math.max(10, n));
+}
 
 export type ConversationSummary = {
   id: string;
@@ -197,7 +190,7 @@ export async function listConversations(userId: string): Promise<ConversationSum
     db.conversation.findMany({
       where: { kind: { not: "ALL" }, members: { some: { userId } } },
       orderBy: { updatedAt: "desc" },
-      take: CONVERSATION_LIST_LIMIT,
+      take: parseListLimit(process.env.CONVERSATION_LIST_LIMIT),
       include,
     }),
   ]);
