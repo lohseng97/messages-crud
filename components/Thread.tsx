@@ -13,9 +13,27 @@ type Props = {
 };
 
 const GAP_MS = 10 * 60_000; // show a timestamp after a 10 min pause
+const EPOCH = "1970-01-01T00:00:00.000Z";
+
+/** Latest change (createdAt or unsentAt) seen in a list; the next poll asks for changes after it. */
+function latestChange(list: MessageDTO[]) {
+  return list.reduce((max, m) => (m.changedAt > max ? m.changedAt : max), EPOCH);
+}
+
+/** Upserts by id, keeping order. An unknown message older than the loaded window is dropped. */
+function mergeMessages(prev: MessageDTO[], incoming: MessageDTO[]): MessageDTO[] {
+  const first = prev[0]?.createdAt;
+  const byId = new Map(prev.map((m) => [m.id, m] as const));
+  for (const m of incoming) {
+    if (!byId.has(m.id) && first && m.createdAt < first) continue;
+    byId.set(m.id, m);
+  }
+  return [...byId.values()];
+}
 
 export default function Thread({ conversationId, meId, title, subtitle, showNames, initial }: Props) {
   const [messages, setMessages] = useState(initial);
+  const cursor = useRef(latestChange(initial));
   const [text, setText] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
@@ -26,10 +44,15 @@ export default function Thread({ conversationId, meId, title, subtitle, showName
   const stick = useRef(true);
   const fileInput = useRef<HTMLInputElement>(null);
 
+  // Incremental: only messages created or unsent since the cursor. Idle polls come back empty.
   const load = useCallback(async () => {
     try {
-      const r = await fetch(`/api/conversations/${conversationId}/messages`, { cache: "no-store" });
-      if (r.ok) setMessages((await r.json()).messages);
+      const r = await fetch(`/api/conversations/${conversationId}/messages?after=${encodeURIComponent(cursor.current)}`, { cache: "no-store" });
+      if (!r.ok) return;
+      const data: { messages: MessageDTO[]; cursor: string; reset?: boolean } = await r.json();
+      if (data.cursor > cursor.current) cursor.current = data.cursor;
+      if (data.reset) setMessages(data.messages);
+      else if (data.messages.length) setMessages((prev) => mergeMessages(prev, data.messages));
     } catch {}
   }, [conversationId]);
 

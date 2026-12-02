@@ -68,16 +68,28 @@ export type MessageDTO = {
   hasImage: boolean;
   createdAt: string;
   unsent: boolean;
+  /** Latest of createdAt and unsentAt: the message's last visible change. Used as the poll cursor. */
+  changedAt: string;
 };
 
-export async function loadMessages(conversationId: string, take = 100): Promise<MessageDTO[]> {
-  const rows = await db.message.findMany({
-    where: { conversationId },
-    orderBy: { createdAt: "desc" },
-    take,
-    include: { sender: { select: { name: true } } },
-  });
-  return rows.reverse().map((m) => ({
+/** Cursor to use when a conversation has no messages yet. */
+export const EPOCH_CURSOR = new Date(0).toISOString();
+/** More changes than this in one poll means the client should reload its list instead. */
+export const CHANGE_FEED_LIMIT = 200;
+
+const messageInclude = { sender: { select: { name: true } } } as const;
+
+function toMessageDTO(m: {
+  id: string;
+  senderId: string;
+  body: string;
+  imageName: string | null;
+  createdAt: Date;
+  unsentAt: Date | null;
+  sender: { name: string };
+}): MessageDTO {
+  const changed = m.unsentAt && m.unsentAt > m.createdAt ? m.unsentAt : m.createdAt;
+  return {
     id: m.id,
     senderId: m.senderId,
     senderName: m.sender.name,
@@ -85,7 +97,64 @@ export async function loadMessages(conversationId: string, take = 100): Promise<
     hasImage: !m.unsentAt && !!m.imageName,
     createdAt: m.createdAt.toISOString(),
     unsent: !!m.unsentAt,
-  }));
+    changedAt: changed.toISOString(),
+  };
+}
+
+/** Latest `changedAt` in the list, or `fallback` if the list is empty. */
+export function feedCursor(messages: MessageDTO[], fallback: string) {
+  return messages.reduce((max, m) => (m.changedAt > max ? m.changedAt : max), fallback);
+}
+
+/** The most recent `take` messages, oldest first (full history for a first load). */
+export async function loadMessages(conversationId: string, take = 100): Promise<MessageDTO[]> {
+  const rows = await db.message.findMany({
+    where: { conversationId },
+    orderBy: { createdAt: "desc" },
+    take,
+    include: messageInclude,
+  });
+  return rows.reverse().map(toMessageDTO);
+}
+
+/**
+ * Messages created or unsent after `after`, oldest first. An unsend changes unsentAt but not
+ * createdAt, so both columns are checked. `reset` means too many changes to send incrementally:
+ * the caller should replace its list with `messages` (the recent history).
+ */
+export async function loadMessageChanges(conversationId: string, after: Date) {
+  // Two index seeks ([conversationId, createdAt] and [conversationId, unsentAt]) instead of one OR,
+  // which SQLite would answer by scanning the whole conversation.
+  const [created, unsent] = await Promise.all([
+    db.message.findMany({
+      where: { conversationId, createdAt: { gt: after } },
+      orderBy: { createdAt: "asc" },
+      take: CHANGE_FEED_LIMIT,
+      include: messageInclude,
+    }),
+    db.message.findMany({
+      where: { conversationId, unsentAt: { gt: after } },
+      orderBy: { createdAt: "asc" },
+      take: CHANGE_FEED_LIMIT,
+      include: messageInclude,
+    }),
+  ]);
+  if (created.length === CHANGE_FEED_LIMIT || unsent.length === CHANGE_FEED_LIMIT) {
+    return { reset: true, messages: await loadMessages(conversationId) };
+  }
+  const byId = new Map<string, (typeof created)[number]>();
+  for (const m of [...created, ...unsent]) byId.set(m.id, m);
+  const rows = [...byId.values()].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+  return { reset: false, messages: rows.map(toMessageDTO) };
+}
+
+/** Cheap access check for read-only polling (one query, no member list). */
+export async function canAccessConversation(userId: string, conversationId: string) {
+  const c = await db.conversation.findFirst({
+    where: { id: conversationId, OR: [{ kind: "ALL" }, { members: { some: { userId } } }] },
+    select: { id: true },
+  });
+  return !!c;
 }
 
 export async function markRead(userId: string, conversationId: string) {
