@@ -1,14 +1,13 @@
 import "server-only";
 import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
+import { assertSessionSecret } from "./session-secret";
 
 const COOKIE = "session";
 const TTL_DAYS = 7;
 
 function key() {
-  const s = process.env.SESSION_SECRET;
-  if (!s || s.length < 16) throw new Error("SESSION_SECRET is missing or too short");
-  return new TextEncoder().encode(s);
+  return new TextEncoder().encode(assertSessionSecret(process.env.SESSION_SECRET));
 }
 
 export async function createSession(userId: string) {
@@ -30,8 +29,11 @@ export async function createSession(userId: string) {
 export async function readSession(): Promise<string | null> {
   const token = (await cookies()).get(COOKIE)?.value;
   if (!token) return null;
+  // Resolve the key outside the try so a misconfigured SESSION_SECRET throws instead of
+  // looking like a logged-out visitor.
+  const secret = key();
   try {
-    const { payload } = await jwtVerify(token, key(), { algorithms: ["HS256"] });
+    const { payload } = await jwtVerify(token, secret, { algorithms: ["HS256"] });
     return typeof payload.userId === "string" ? payload.userId : null;
   } catch {
     return null;
