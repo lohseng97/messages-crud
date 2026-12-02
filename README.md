@@ -47,5 +47,12 @@ The demo accounts are for local use only. Do not seed them in production.
 ## Switch to Postgres
 Change `provider` in `prisma/schema.prisma` to `postgresql`, set `DATABASE_URL`, delete `prisma/migrations`, run `npx prisma migrate dev`.
 
+## Scaling beyond one instance
+Not implemented yet; these are TODO. The app runs as one process with SQLite and images on local disk.
+
+- **Postgres (TODO):** set `provider = "postgresql"` in `prisma/schema.prisma` and point `DATABASE_URL` at the database. The SQLite migrations do not replay on Postgres, so create a new baseline migration on an empty Postgres database (`npx prisma migrate dev --name init_postgres`). Do not edit or delete migrations that have already been applied.
+- **Object storage for images (TODO):** routes use the `ImageStorage` interface in `lib/storage.ts` (save, delete, open a stream). Add an S3/R2 implementation there and select it in one place.
+- **Rate limits (TODO):** `lib/ratelimit.ts` is an in-memory map per process. Move it to Redis or a similar shared store so limits hold across instances.
+
 ## Not built yet
 Project members, audit log, password reset, task attachments, and automated tests.
