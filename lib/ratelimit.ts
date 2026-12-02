@@ -7,6 +7,8 @@ const MAX_KEYS = 10_000;
 /** Expired keys are swept at most this often. */
 const SWEEP_EVERY_MS = 60_000;
 
+// Map iteration order is recency order: every call deletes and re-inserts its key, so the first key
+// is always the least recently used one.
 const hits = new Map<string, Entry>();
 let lastSweep = 0;
 
@@ -22,23 +24,31 @@ function sweep(now: number) {
 export function rateLimit(key: string, max: number, windowMs: number) {
   const now = Date.now();
   if (now - lastSweep >= SWEEP_EVERY_MS) sweep(now);
-  // Still over the cap after sweeping: evict the oldest-inserted keys. An evicted live key gets a fresh window.
-  if (!hits.has(key)) {
+
+  const entry = hits.get(key);
+  if (!entry) {
+    // New key at the cap: evict the least recently used key first.
     while (hits.size >= MAX_KEYS) {
-      const oldest = hits.keys().next().value;
-      if (oldest === undefined) break;
-      hits.delete(oldest);
+      const lru = hits.keys().next().value;
+      if (lru === undefined) break;
+      hits.delete(lru);
     }
   }
 
-  const entry = hits.get(key) ?? { hits: [], windowMs };
-  const recent = entry.hits.filter((t) => now - t < windowMs);
-  if (recent.length >= max) {
-    entry.hits = recent;
-    hits.set(key, entry);
-    return false;
-  }
-  recent.push(now);
+  const recent = (entry?.hits ?? []).filter((t) => now - t < windowMs);
+  const allowed = recent.length < max;
+  if (allowed) recent.push(now);
+  // Re-insert so this key becomes the most recently used, whether or not the request was allowed.
+  hits.delete(key);
   hits.set(key, { hits: recent, windowMs });
-  return true;
+  return allowed;
+}
+
+/** Test hooks: whether a key is currently tracked, and how many keys are tracked. */
+export function isTracked(key: string) {
+  return hits.has(key);
+}
+
+export function trackedKeyCount() {
+  return hits.size;
 }
