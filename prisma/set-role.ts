@@ -1,5 +1,6 @@
 // Change an existing user's role.
 // Usage: npm run user:set-role -- --email someone@example.com --role member
+// Refuses to demote the last admin unless --force is passed.
 import { parseArgs } from "node:util";
 import { PrismaClient } from "@prisma/client";
 import { loginSchema, roleSchema, ROLES } from "../lib/validators";
@@ -12,6 +13,7 @@ async function main() {
     options: {
       email: { type: "string" },
       role: { type: "string" },
+      force: { type: "boolean" },
     },
   });
 
@@ -30,6 +32,11 @@ async function main() {
   if (user.role === role) {
     console.log(`${email} is already ${role}. Nothing changed.`);
     return;
+  }
+  if (user.role === "admin" && role !== "admin" && !values.force) {
+    const admins = await db.user.count({ where: { role: "admin" } });
+    if (admins <= 1)
+      throw new Error(`${email} is the only admin. Refusing to demote it. Pass --force to override.`);
   }
   await db.user.update({ where: { email }, data: { role } });
   console.log(`Updated ${email}: ${user.role} -> ${role}`);
