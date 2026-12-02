@@ -4,8 +4,9 @@ import { getUser } from "@/lib/dal";
 import { rateLimit } from "@/lib/ratelimit";
 import {
   EPOCH_CURSOR, MAX_IMAGE_BYTES, accessibleConversation, canAccessConversation, feedCursor, loadMessageChanges,
-  loadMessages, markRead, sameOrigin, saveImage, sniffImage,
+  loadMessages, markRead, sameOrigin, sniffImage,
 } from "@/lib/messaging";
+import { imageStorage } from "@/lib/storage";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -63,7 +64,7 @@ export async function POST(req: Request, { params }: Ctx) {
     const buf = Buffer.from(await file.arrayBuffer());
     const type = sniffImage(buf);
     if (!type) return NextResponse.json({ error: "Only PNG, JPEG, GIF or WebP images" }, { status: 415 });
-    imageName = await saveImage(buf, type.ext);
+    imageName = await imageStorage.save(buf, type.ext);
     imageMime = type.mime;
   }
   if (!body && !imageName) return NextResponse.json({ error: "Empty message" }, { status: 400 });

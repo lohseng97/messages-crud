@@ -1,10 +1,6 @@
 import "server-only";
 import { db } from "./db";
-import { mkdir, writeFile, unlink } from "node:fs/promises";
-import path from "node:path";
-import { randomBytes } from "node:crypto";
 
-export const UPLOAD_DIR = path.join(process.cwd(), "uploads");
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
 /** The conversation if the user may read/post in it: ALL (everyone) or a member of DIRECT/GROUP. */
@@ -36,18 +32,6 @@ export function sniffImage(buf: Buffer): { mime: string; ext: string } | null {
     if (buf.toString("ascii", 0, 4) === "RIFF" && buf.toString("ascii", 8, 12) === "WEBP") return { mime: "image/webp", ext: "webp" };
   }
   return null;
-}
-
-export async function saveImage(buf: Buffer, ext: string) {
-  await mkdir(UPLOAD_DIR, { recursive: true });
-  const name = `${randomBytes(16).toString("hex")}.${ext}`;
-  await writeFile(path.join(UPLOAD_DIR, name), buf, { flag: "wx" });
-  return name;
-}
-
-export async function deleteImage(name: string | null) {
-  if (!name || !/^[a-f0-9]{32}\.(png|jpg|gif|webp)$/.test(name)) return;
-  await unlink(path.join(UPLOAD_DIR, name)).catch(() => {});
 }
 
 export function sameOrigin(req: Request) {

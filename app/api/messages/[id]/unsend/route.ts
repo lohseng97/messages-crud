@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getUser } from "@/lib/dal";
-import { deleteImage, sameOrigin } from "@/lib/messaging";
+import { sameOrigin } from "@/lib/messaging";
+import { imageStorage } from "@/lib/storage";
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -15,6 +16,6 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (m.unsentAt) return NextResponse.json({ ok: true });
 
   await db.message.update({ where: { id }, data: { unsentAt: new Date(), body: "", imageName: null, imageMime: null } });
-  await deleteImage(m.imageName); // content is actually destroyed, not just hidden
+  await imageStorage.delete(m.imageName); // content is actually destroyed, not just hidden
   return NextResponse.json({ ok: true });
 }
