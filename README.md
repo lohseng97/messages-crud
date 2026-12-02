@@ -20,11 +20,15 @@ The full 13-step walkthrough is in [`docs/demo/index.html`](docs/demo/index.html
 ## Run
 ```bash
 npm install
-cp .env.example .env      # then set SESSION_SECRET (openssl rand -base64 32)
+cp .env.example .env
+# Generate a secret and paste it into SESSION_SECRET in .env (the app will not start without a strong one):
+openssl rand -base64 32
 npx prisma migrate dev
 npx prisma db seed        # demo users: admin@/sam@/val@example.com, password "password123"
 npm run dev               # http://localhost:3000
 ```
+
+To check the SESSION_SECRET validator on its own: `npm run test:session-secret`.
 
 The demo accounts are for local use only. Do not seed them in production.
 
